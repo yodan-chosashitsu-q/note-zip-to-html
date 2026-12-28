@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>note ZIP to HTML｜余談調査室Q</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:0 6%;max-width:880px;background:#faf9f5;color:#182f34;font:16px/1.8 system-ui,sans-serif}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 0;border-bottom:1px solid #cbd5d0}header{font-weight:700}a{color:#096456;text-underline-offset:4px}header a{text-decoration:none}small,footer{font-size:14px;color:#48615f}h1{font-size:clamp(26px,5vw,42px);line-height:1.4;letter-spacing:-.035em;margin:6px 0 14px}main{padding:42px 0 20px}h2{font-size:20px;margin:36px 0 0}.button{display:inline-block;background:#096456;color:white;padding:12px 24px;border-radius:7px;text-decoration:none;font-weight:bold;margin:8px 0}.button:hover{background:#133e38}footer{border-top:1px solid #cbd5d0;border-bottom:0}.row a{font-weight:700}p{max-width:39em}aside{margin:30px 0;padding:16px 20px;background:#e8f1ed;border-left:4px solid #096456}aside p{margin:5px 0}
+.row{border:0;padding-bottom:4px}details{padding:0 0 14px;border-bottom:1px solid #cbd5d0}summary{cursor:pointer;color:#096456;font-size:14px;width:fit-content}details div{display:flex;align-items:center;gap:12px;background:#e8f1ed;padding:12px;margin-top:8px;border-radius:6px;flex-wrap:wrap}code{font:14px/1.6 monospace;overflow-wrap:anywhere;user-select:all;flex:1 1 32em}button{border:1px solid #096456;color:#096456;background:white;padding:6px 12px;border-radius:5px;cursor:pointer}
+.button{display:block;text-align:center;border:2px solid #096456;margin-top:18px}.secondary{background:white;color:#096456}.secondary:hover{background:#e8f1ed}details{margin-top:6px}small{overflow-wrap:anywhere}main{padding-top:24px}h2{margin-top:20px}
+.browser{background:#e4efff;color:#164575;border-color:#386ca2}.browser:hover{background:#cfe3ff}
+</style>
+<header><a href="https://note.com/yodan_q">余談調査室Q</a><small>note ZIP to HTML · v1.0.3</small></header>
+<main>
+<h1>note ZIP to HTML</h1>
+<p>noteのエクスポートZIPから、記事・画像・添付ファイルをまとめた閲覧用HTMLを作ります。ブラウザ版はお使いの端末内で変換します。</p>
+<h2>ダウンロード</h2>
+<a class="button" href="https://github.com/yodan-chosashitsu-q/note-zip-to-html/releases/download/v1.0.3/note_zip_to_html_v1.0.3.zip">ZIP一式をダウンロード ↓</a>
+<small>ブラウザ版・Python版・各README・LICENSEを収録<br>note_zip_to_html_v1.0.3.zip（42.1 KiB）</small>
+<details><summary>ZIPのSHA-256を表示</summary><div><code>b771b2eefdebb0cb987c7c5ce6508a6fb2a01c13e1f97ce46f5b1e434f6da964</code><button type="button" aria-live="polite">コピー</button></div></details>
+<a class="button secondary" href="Browser/note_zip_to_html.html" download="note_zip_to_html_v1.0.3.html">HTML単体をダウンロード ↓</a>
+<small>保存したファイルをブラウザで開いて使えます。<br>note_zip_to_html_v1.0.3.html（40.1 KiB）</small>
+<details><summary>HTMLのSHA-256を表示</summary><div><code>843f49d425e4d97ba0f5a38f6443e1abc95771918338dd761afc15197965b4fe</code><button type="button" aria-live="polite">コピー</button></div></details>
+<a class="button browser" href="Browser/note_zip_to_html.html">ブラウザで使う →</a>
+<small>ブラウザ版はPythonのインストール不要です。大きなZIPにはPC向けのPython版もあります。</small>
+<aside><strong>どのZIPを展開する？</strong>
+<p>このページで配布するZIPは展開して使います。noteから取得したエクスポートZIPは展開せずに選び、「HTMLに変換」→「HTMLを保存」の順に操作します。</p>
+<small>保存したHTMLには下書きや添付ファイルも含まれる場合があります。公開や共有にご注意ください。元のZIPも保管してください。</small></aside>
+</main>
+<footer><span>© 2026 余談調査室Q · <a href="LICENSE">本体のMITライセンス</a></span><span>note公式のツールではありません。</span></footer>
+<script>
+for(const b of document.querySelectorAll('details button')){
+  b.onclick=async()=>{
+    try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='コピーしました'}
+    catch{b.textContent='値を選択してコピーしてください'}
+    setTimeout(()=>b.textContent='コピー',3000)
+  }
+}
+</script>
+</html>
+
