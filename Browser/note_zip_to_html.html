@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wOns7kq7KICbtflLqHVAkkxmFszrh6GS7WQ6i2uWsOc='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>note ZIP to HTML ｜ ブラウザ版</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#193533;font:16px/1.75 system-ui,sans-serif}
+main{max-width:720px;margin:6vh auto;padding:0 20px}header{display:flex;align-items:center;gap:12px;color:#11665d;font-size:14px;font-weight:650}
+svg{width:38px;height:38px}h1{font-size:clamp(24px,5vw,33px);margin:22px 0 8px;line-height:1.35}
+p{margin:8px 0 18px}section{background:white;border:1px solid #d7e3df;padding:clamp(16px,4vw,30px);border-radius:18px;margin:24px 0}
+label,summary{cursor:pointer}input[type=file]{width:100%;margin:8px 0;padding:16px 10px;border:1px dashed #79a69c;border-radius:10px;font-size:15px}
+input::file-selector-button{padding:9px;border:none;border-radius:6px;margin-right:10px;color:#104c45;background:#dff2ed}
+button,a{display:inline-block;text-decoration:none;cursor:pointer;border:0;border-radius:9px;background:#096659;color:white;padding:12px 19px;font:600 16px system-ui;margin:8px 4px 0 0}
+button:disabled{opacity:.45;cursor:default}#stop,#share{background:#e1f0ec;color:#16473d}
+[hidden]{display:none!important}progress{width:100%;accent-color:#096659}#status,#filename{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;margin-top:15px}
+small,details{font-size:14px;color:#47615f}aside{padding:10px 14px;background:#fff1d6;color:#694610;border-radius:9px;font-size:14px}footer{margin:25px 0;color:#526d68;font-size:13px}
+</style></head><body><main>
+<header><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#08685a"/><path d="M12 10h16v21l-8-5-8 5z" fill="none" stroke="white" stroke-width="2.4"/></svg>note ZIP to HTML　/　ブラウザ版</header>
+<h1>記事をひとつのHTMLに保存</h1>
+<p>noteのエクスポートZIPから、記事・画像・添付をまとめます。変換は端末内で行い、ファイルを外部に送信しません。</p>
+<section>
+<label for="zip"><b>エクスポートZIPを選択</b></label>
+<input id="zip" type="file" accept=".zip,application/zip">
+<small>ZIPは展開せず、そのまま選んでください。</small>
+<p id="mode" hidden><label><input type="checkbox" id="direct"> 保存先に直接書き込む（大容量向け）</label><br><small>変換開始時に保存先を選びます。新しいファイル名を推奨します。</small></p>
+<div><button id="convert" disabled>HTMLに変換</button><button id="stop" hidden>中止</button></div>
+<div id="status" role="status" aria-live="polite"></div><progress id="bar" hidden></progress>
+<div id="result" hidden><div id="filename"></div><a id="save">HTMLを保存</a><button id="share" hidden>共有して保存</button></div>
+</section>
+<aside><b>下書きも含まれます。</b> 生成HTMLは個人用に保管し、共有先にご注意ください。元のZIPも残してください。</aside>
+<details><summary>使い方と制限</summary><p>保存したHTMLはJavaScriptが有効なブラウザで開いてください。Androidで保存できない場合は、対応端末で「共有して保存」から保存先を選べます。外部リンクを開くと通信が発生します。</p>
+<p>暗号化ZIP・ZIP64は対象外です。画像と添付は1件100 MiBまで。端末によっては大きなHTMLの作成や表示ができない場合があります。信頼できるご自身のZIPだけを使用してください。</p></details>
+<footer>余談調査室Q　·　非公式ツール　·　ブラウザ版 1.0.3</footer>
+</main><script>/*
+MIT License
+
+Copyright (c) 2026 Yodan Chosashitsu Q
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+// SPDX-License-Identifier: MIT
+// Yodan Chosashitsu Q | Browser 1.0.3
+'use strict';
+const HEAD="<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"referrer\" content=\"no-referrer\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'sha256-oxQOVd/mzn7OZLpBN30qCyAVJAV34ZaevLVk/Ed3VHU='; script-src 'sha256-26+yrWHCe9o/1kQzD2DaBGmkgUDhMQ7RjCv2LElEvXc='; base-uri 'none'; form-action 'none'\">\n<title>$site_title</title>\n<style>\n/* ========================================================\n   基本\n   ======================================================== */\n:root {\n    color-scheme: light dark;\n}\n* {\n    box-sizing: border-box;\n}\nhtml {\n    scroll-behavior: smooth;\n}\nbody {\n    margin: 0;\n    background: #f2f2f2;\n    color: #222;\n    font-family:\n        -apple-system,\n        BlinkMacSystemFont,\n        \"Segoe UI\",\n        \"Yu Gothic\",\n        \"YuGothic\",\n        \"Hiragino Kaku Gothic ProN\",\n        Meiryo,\n        sans-serif;\n    line-height: 1.9;\n}\nmain {\n    width: 100%;\n    max-width: 820px;\n    min-height: 100vh;\n    margin: 0 auto;\n    padding: 40px 30px 100px;\n    background: #fff;\n}\n/* ========================================================\n   ページ切り替え\n   ======================================================== */\n.page {\n    display: none;\n}\n.page.active {\n    display: block;\n}\n/* ========================================================\n   記事一覧\n   ======================================================== */\n.site-header {\n    margin-bottom: 3em;\n}\n.site-title {\n    margin: 0 0 0.3em;\n    font-size: 2em;\n    line-height: 1.4;\n}\n.site-summary {\n    margin: 0;\n    color: #777;\n    font-size: 0.9em;\n}\n.index-section {\n    margin: 3em 0;\n}\n.index-section h2 {\n    margin-bottom: 1em;\n    padding-bottom: 0.3em;\n    border-bottom: 1px solid #ccc;\n}\n.article-index {\n    margin: 0;\n    padding: 0;\n    list-style: none;\n}\n.index-item {\n    padding: 1.1em 0;\n    border-bottom: 1px solid #e5e5e5;\n}\n.index-main-link {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 1.2em;\n    color: inherit;\n    text-decoration: none;\n}\n.index-text {\n    min-width: 0;\n    flex: 1 1 auto;\n}\n.index-thumbnail {\n    display: block;\n    flex: 0 0 112px;\n    width: 112px;\n    height: 76px;\n    margin: 0;\n    border-radius: 5px;\n    object-fit: cover;\n    background: #eee;\n}\n.index-title-line {\n    display: flex;\n    flex-wrap: wrap;\n    align-items: center;\n    gap: 0.5em;\n}\n.article-link {\n    color: inherit;\n    font-size: 1.05em;\n    font-weight: 600;\n    text-decoration: none;\n}\n.index-main-link:hover .article-link {\n    text-decoration: underline;\n}\n.index-date {\n    margin-top: 0.25em;\n    color: #777;\n    font-size: 0.85em;\n}\n.draft-badge {\n    display: inline-block;\n    padding: 0.05em 0.5em;\n    border-radius: 4px;\n    background: #ead28a;\n    color: #333;\n    font-size: 0.72em;\n    vertical-align: middle;\n}\n.empty {\n    color: #777;\n}\n/* ========================================================\n   記事\n   ======================================================== */\n.article-top-nav {\n    margin-bottom: 2.5em;\n}\n.article-top-nav a {\n    color: #666;\n    font-size: 0.9em;\n    text-decoration: none;\n}\n.article-top-nav a:hover {\n    text-decoration: underline;\n}\n.article-title {\n    margin-top: 0;\n    line-height: 1.45;\n}\n.article-meta {\n    margin: 1em 0 2.5em;\n    color: #777;\n    font-size: 0.9em;\n}\n.draft-notice {\n    display: inline-block;\n    margin-bottom: 1em;\n    padding: 0.2em 0.75em;\n    border-radius: 4px;\n    background: #ead28a;\n    color: #333;\n    font-size: 0.85em;\n    font-weight: bold;\n}\n/* ========================================================\n   記事本文\n   ======================================================== */\n.article-body {\n    overflow-wrap: anywhere;\n}\n.article-body p {\n    margin: 1.25em 0;\n}\n.article-body h2 {\n    margin-top: 2.8em;\n    margin-bottom: 1em;\n    padding-bottom: 0.25em;\n    border-bottom: 1px solid #ccc;\n    line-height: 1.5;\n}\n.article-body h3 {\n    margin-top: 2.2em;\n    line-height: 1.5;\n}\n.article-body h4 {\n    margin-top: 2em;\n}\n.article-body img {\n    display: block;\n    max-width: 100%;\n    height: auto;\n    margin: 2em auto;\n}\n.article-body figure {\n    margin: 2.5em 0;\n}\n.article-body figure > figcaption {\n    display: block;\n    width: 100%;\n    margin: 0.7em auto 2em;\n    color: #777;\n    font-size: 0.85em;\n    text-align: center !important;\n}\n.article-body blockquote {\n    margin: 2em 0;\n    padding: 0.4em 0 0.4em 1.3em;\n    border-left: 4px solid #bbb;\n    color: #555;\n}\n.article-body blockquote p:first-child {\n    margin-top: 0;\n}\n.article-body blockquote p:last-child {\n    margin-bottom: 0;\n}\n.article-body hr {\n    margin: 3.5em 0;\n    border: 0;\n    border-top: 1px solid #ccc;\n}\n.article-body .attachment-download a {\n    display: inline-block;\n    padding: 0.45em 0.75em;\n    border: 1px solid #bbb;\n    border-radius: 5px;\n    color: inherit;\n    text-decoration: none;\n}\n.article-body .attachment-download a:hover { text-decoration: underline; }\n.latex-math { font-family: \"Cambria Math\", \"Times New Roman\", serif; }\n.latex-math-root { font: inherit; vertical-align: middle; }\n.math-frac { display: inline-grid; grid-template-rows: auto auto; vertical-align: middle; text-align: center; line-height: 1.15; }\n.math-frac > span:first-child { padding: 0 0.15em 0.08em; border-bottom: 1px solid currentColor; }\n.math-frac > span:last-child { padding: 0.08em 0.15em 0; }\n/* ========================================================\n   表\n   ======================================================== */\n.latex-table-wrap {\n    width: 100%;\n    margin: 2em 0;\n    overflow-x: auto;\n    -webkit-overflow-scrolling: touch;\n}\n.article-body table {\n    width: 100%;\n    min-width: 720px;\n    border-collapse: collapse;\n}\n.article-body thead {\n    background: #f2f2f2;\n}\n.article-body th {\n    font-weight: 600;\n    white-space: nowrap;\n}\n.article-body th,\n.article-body td {\n    padding: 0.65em 0.8em;\n    border: 1px solid #ccc;\n    vertical-align: top;\n}\n.article-body .align-left {\n    text-align: left;\n}\n.article-body .align-center {\n    text-align: center;\n}\n.article-body .align-right {\n    text-align: right;\n}\n/* ========================================================\n   前後移動\n   ======================================================== */\n.article-bottom-nav {\n    display: grid;\n    grid-template-columns: 1fr auto 1fr;\n    gap: 1em;\n    margin-top: 5em;\n    padding-top: 1.5em;\n    border-top: 1px solid #ccc;\n    font-size: 0.9em;\n}\n.article-bottom-nav div:nth-child(2) {\n    text-align: center;\n}\n.article-bottom-nav div:nth-child(3) {\n    text-align: right;\n}\n.article-bottom-nav a {\n    color: inherit;\n    text-decoration: none;\n}\n.article-bottom-nav a:hover {\n    text-decoration: underline;\n}\n.disabled {\n    color: #aaa;\n}\n/* ========================================================\n   スマートフォン\n   ======================================================== */\n@media (max-width: 600px) {\n    main {\n        padding: 24px 18px 70px;\n    }\n    .site-title {\n        font-size: 1.7em;\n    }\n    .index-main-link {\n        gap: 0.8em;\n    }\n    .index-thumbnail {\n        flex-basis: 88px;\n        width: 88px;\n        height: 60px;\n    }\n    .article-title {\n        font-size: 1.6em;\n    }\n    .article-bottom-nav {\n        grid-template-columns: 1fr 1fr;\n        row-gap: 1.2em;\n    }\n    .article-bottom-nav div:nth-child(2) {\n        grid-column: 1 / 3;\n        grid-row: 2;\n        text-align: center;\n    }\n    .article-bottom-nav div:nth-child(3) {\n        text-align: right;\n    }\n}\n/* ========================================================\n   ダークモード\n   ======================================================== */\n@media (prefers-color-scheme: dark) {\n    body {\n        background: #171717;\n        color: #ddd;\n    }\n    main {\n        background: #222;\n    }\n    .site-summary,\n    .index-date,\n    .article-meta,\n    .article-top-nav a,\n    .article-body figcaption,\n    .empty {\n        color: #aaa;\n    }\n    .index-section h2,\n    .index-item,\n    .article-body h2,\n    .article-body hr,\n    .article-bottom-nav {\n        border-color: #555;\n    }\n    .article-body blockquote {\n        border-color: #777;\n        color: #bbb;\n    }\n    .article-body thead {\n        background: #333;\n    }\n    .article-body th,\n    .article-body td {\n        border-color: #555;\n    }\n    .disabled {\n        color: #666;\n    }\n}\n</style>\n</head>\n<body>\n<main>\n<section class=\"page\" data-page=\"index\">\n<header class=\"site-header\">\n<h1 class=\"site-title\">$site_title</h1>\n<p class=\"site-summary\">公開済み $published_count件　／　下書き $draft_count件</p>\n</header>\n<section class=\"index-section\">\n<h2>公開済み</h2>\n<ul class=\"article-index\">$published_index</ul>\n</section>\n$draft_index_section\n</section>\n",TAIL="\n<script>\n(function () {\n    \"use strict\";\n    const pages = Array.from(document.querySelectorAll(\"main > .page\"));\n    function loadImage(img) {\n        const data = document.getElementById(\"asset-\" + img.dataset.asset);\n        if (data && data.dataset.mime) {\n            img.src = \"data:\" + data.dataset.mime + \";base64,\" + data.textContent;\n        }\n    }\n    if (\"IntersectionObserver\" in window) {\n        const observer = new IntersectionObserver(function(entries) {\n            entries.forEach(function(entry) {\n                if (entry.isIntersecting) {\n                    loadImage(entry.target);\n                    observer.unobserve(entry.target);\n                }\n            });\n        }, {rootMargin: \"400px\"});\n        document.querySelectorAll(\"img[data-asset]\").forEach(function(img) {\n            observer.observe(img);\n        });\n    } else {\n        document.querySelectorAll(\"img[data-asset]\").forEach(loadImage);\n    }\n    document.querySelectorAll(\"a[data-attachment]\").forEach(function(link) {\n        link.href = \"#\";\n        link.addEventListener(\"click\", function(event) {\n            const data = document.getElementById(\"asset-\" + link.dataset.attachment);\n            if (!data) {\n                event.preventDefault();\n                return;\n            }\n            link.href = \"data:application/octet-stream;base64,\" + data.textContent;\n            setTimeout(function() { link.href = \"#\"; }, 1000);\n        });\n    });\n\n    function getPageName() {\n        let hash = window.location.hash;\n        if (!hash || hash === \"#\") {\n            return \"index\";\n        }\n        hash = hash.substring(1);\n        try {\n            hash = decodeURIComponent(hash);\n        } catch (error) {\n            // デコードできない場合は、そのまま使用する。\n        }\n        return hash || \"index\";\n    }\n\n    function showPage() {\n        const wanted = getPageName();\n        let found = false;\n        pages.forEach(function (page) {\n            const active = page.dataset.page === wanted;\n            page.classList.toggle(\"active\", active);\n            if (active) {\n                found = true;\n            }\n        });\n        if (!found) {\n            pages.forEach(function (page) {\n                page.classList.toggle(\n                    \"active\",\n                    page.dataset.page === \"index\"\n                );\n            });\n        }\n        window.scrollTo(0, 0);\n    }\n\n    function showPageByName(wanted) {\n        let found = false;\n        pages.forEach(function (page) {\n            const active = page.dataset.page === wanted;\n            page.classList.toggle(\"active\", active);\n            if (active) {\n                found = true;\n            }\n        });\n        if (!found) {\n            pages.forEach(function (page) {\n                page.classList.toggle(\"active\", page.dataset.page === \"index\");\n            });\n        }\n        window.scrollTo(0, 0);\n    }\n\n    document.addEventListener(\"click\", function (event) {\n        const link = event.target.closest('a[href=\"#index\"], a[href^=\"#post-\"]');\n        if (!link) {\n            return;\n        }\n        event.preventDefault();\n        const wanted = link.getAttribute(\"href\").substring(1);\n        history.pushState({page: wanted}, \"\");\n        showPageByName(wanted);\n    });\n    window.addEventListener(\"popstate\", function (event) {\n        showPageByName(event.state && event.state.page ? event.state.page : \"index\");\n    });\n    showPage();\n    window.addEventListener(\"hashchange\", showPage);\n})();\n<\/script>\n</body>\n</html>\n";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const log=s=>$('status').textContent=s;
+const utf8=new TextDecoder('utf-8',{fatal:true});
+const MiB=1048576;
+let stopped=false;
+function check(){if(stopped)throw new DOMException('中止','AbortError')}
+function progress(text,i,n){
+  log(text); $('bar').hidden=false;
+  if(n){$('bar').max=n;$('bar').value=i}else $('bar').removeAttribute('value');
+}
+const crcTable=Uint32Array.from({length:256},(_,i)=>{
+  for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);
+  return i;
+});
+function decode(s){try{return decodeURIComponent(s)}catch{return s}}
+const norm=s=>decode(s).replaceAll('\\','/').replace(/^[./]+/,'').toLowerCase();
+const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+const u16=(v,p)=>v.getUint16(p,true),u32=(v,p)=>v.getUint32(p,true);
+// スマホのファイル選択経由で同じZIPを繰り返し開かない。
+async function snapshot(file){
+ if(file.size>128*MiB)return file;
+ const reader=file.stream().getReader();
+ let read=0;
+ const stream=new ReadableStream({
+   async pull(controller){
+     try{
+       check();
+       const part=await reader.read();
+       if(part.done){controller.close();return}
+       read+=part.value.length;
+       progress('ZIPを読み込み中　'+(read/MiB).toFixed(1)+' / '+(file.size/MiB).toFixed(1)+' MiB',read,file.size);
+       controller.enqueue(part.value);
+     }catch(e){controller.error(e);await reader.cancel().catch(()=>{})}
+   },
+   cancel(){return reader.cancel()}
+ });
+ // ブラウザが中止をTypeErrorへ変換する場合も中止として扱う。
+ let blob;
+ try{blob=await new Response(stream).blob()}catch(error){check();throw error}
+ check();
+ if(blob.size!==file.size)throw Error('ZIPの読み込みが完了しませんでした');
+ return blob;
+}
+async function readZip(file){
+  // 末尾と中央ディレクトリだけを先に読み込む。
+  async function bytes(p,n){
+    check();
+    if(p<0||p+n>file.size)throw Error('ZIP内の位置が不正です');
+    return new Uint8Array(await file.slice(p,p+n).arrayBuffer());
+  }
+  const start=Math.max(0,file.size-65557),tail=view(await bytes(start,file.size-start));
+  let e=tail.byteLength-22;
+  while(e>=0 && !(u32(tail,e)===0x06054b50&&e+22+u16(tail,e+20)===tail.byteLength))e--;
+  if(e<0)throw Error('ZIPの末尾を確認できません');
+  const count=u16(tail,e+10),offset=u32(tail,e+16),length=u32(tail,e+12);
+  if(count===65535||offset===0xffffffff)throw Error('ZIP64は未対応です');
+  if(u32(tail,e+4)||count!==u16(tail,e+8))throw Error('分割ZIPは未対応です');
+  if(count>20000||length>32*MiB||offset+length>start+e)throw Error('ZIPのファイル一覧が大きすぎるか不正です');
+  const dir=await bytes(offset,length),v=view(dir),entries=new Map();
+  let p=0,total=0;
+  for(let i=0;i<count;i++){
+    if(p+46>length||u32(v,p)!==0x02014b50)throw Error('ZIPの一覧が破損しています');
+    const flags=u16(v,p+8),method=u16(v,p+10),crc=u32(v,p+16),compressed=u32(v,p+20),size=u32(v,p+24),n=u16(v,p+28),local=u32(v,p+42);
+    const name=utf8.decode(dir.subarray(p+46,p+46+n));
+    p+=46+n+u16(v,p+30)+u16(v,p+32);
+    total+=size;
+    if(flags&1)throw Error('暗号化ZIPは未対応です');
+    if(p>length||local>=offset||size>100*MiB||total>2048*MiB||size>compressed*1000)throw Error('ZIPの上限超過または不正な形式です');
+    if(name.endsWith('/'))continue;
+    const key=norm(name);
+    if(!key||entries.has(key))throw Error('ZIP内に重複した名前があります');
+    entries.set(key,{name,method,crc,compressed,size,local});
+  }
+  async function get(entry){
+    const {local,method,size,compressed}=entry;
+    const h=view(await bytes(local,30));
+    const pos=local+30+u16(h,26)+u16(h,28);
+    if(u32(h,0)!==0x04034b50||u16(h,8)!==method||pos+compressed>offset)throw Error('ZIP内のデータ位置が不正です');
+    let stream=file.slice(pos,pos+compressed).stream();
+    if(method===8)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));
+    else if(method!==0)throw Error('圧縮方式が未対応です');
+    const reader=stream.getReader(),data=new Uint8Array(size);
+    let used=0,crc=-1;
+    try{
+      while(true){
+        check();
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(used+value.length>size)throw Error('展開中にサイズ上限を超えました');
+        data.set(value,used);used+=value.length;
+        for(let i=0;i<value.length;i++)crc=(crc>>>8)^crcTable[(crc^value[i])&255];
+      }
+    }finally{await reader.cancel().catch(()=>{})}
+    if(used!==size||(~crc>>>0)!==entry.crc)throw Error('ZIP内のファイルが破損しています：'+entry.name);
+    return data;
+  }
+  function find(path){
+    const key=norm(path);
+    if(entries.has(key))return entries.get(key);
+    let hit;
+    for(const [k,item] of entries)if(k.endsWith('/'+key)){if(hit)return null;hit=item}
+    return hit;
+  }
+  return {entries,get,find};
+}
+function imageMime(b){
+  const s=String.fromCharCode(...b.subarray(0,12));
+  if(s.startsWith('\xff\xd8\xff'))return 'image/jpeg';
+  if(s.startsWith('\x89PNG\r\n\x1a\n'))return 'image/png';
+  if(/^GIF8[79]a/.test(s))return 'image/gif';
+  return s.startsWith('RIFF')&&s.slice(8)==='WEBP'?'image/webp':'';
+}
+async function sha256(bytes){if(!globalThis.crypto?.subtle)throw Error('SHA-256 APIが利用できません。このブラウザでは安全な環境で開いてください。');let digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function latexMath(text){return text.replace(/\$\$([\s\S]*?)\$\$/g,(original,body)=>{let v=body.replace(/<br\b[^>]*>/gi,' ');v=new DOMParser().parseFromString('<div>'+v+'</div>','text/html').body.textContent.trim();v=v.replace(/\\begin\{aligned\}|\\end\{aligned\}/g,'').replace(/&/g,'').replace(/\\\\\s*/g,'<br>').replace(/\\equiv/g,'≡').replace(/\\ldots/g,'…').replace(/\\pmod\{([^{}]+)\}/g,' (mod $1)').replace(/\\pm/g,'±').replace(/\\left\\lfloor\s*(\\frac\{[^{}]+\}\{[^{}]+\})\s*\\right\\rfloor/g,'⌊$1⌋').replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g,'<span class="math-frac"><span>$1</span><span>$2</span></span>').replace(/\\sqrt\{([^{}]+)\}/g,'<math class="latex-math-root"><msqrt><mrow><mtext>$1</mtext></mrow></msqrt></math>').replace(/\^\{([^{}]+)\}|\^([A-Za-z0-9])/g,(_,a,b)=>'<sup>'+(a||b)+'</sup>').replace(/_\{([^{}]+)\}|_([A-Za-z0-9])/g,(_,a,b)=>'<sub>'+(a||b)+'</sub>').replace(/\\ /g,' ');if(/\\[A-Za-z]+/.test(v))return original;return '<span class="latex-math">'+v.replace(/[{}]/g,'')+'</span>'})}
+function latexArray(text){
+ return text.replace(/\$\$\s*(?:<br\b[^>]*>\s*)*\\begin\{array\}\{([|lcr\s]+)\}([\s\S]*?)\\end\{array\}\s*(?:<br\b[^>]*>\s*)*\$\$/gi,(original,spec,body)=>{
+   const align=[...spec].filter(c=>'lcr'.includes(c));
+   const clean=s=>s.trim().replace(/^\\hline\s*|\s*\\hline$/g,'').trim();
+   function cell(s){
+     let v=clean(s),old;
+     do{old=v;v=v.replace(/\\(?:text|mathrm|mathbf|mathit|textrm|texttt|operatorname)\{([^{}]*)\}/g,'$1')}while(old!==v);
+     return v.replace(/\\([&%#_$])/g,'$1').replaceAll('\\textasciitilde','~').replaceAll('\\textbackslash','\\').replaceAll('~',' ').replace(/\s+/g,' ').trim();
+   }
+   const rows=body.replace(/<br\b[^>]*>/gi,' ').replaceAll('&amp;','&').split(/(?<!\\)\\\\/).map(clean).filter(Boolean).map(r=>r.split(/(?<!\\)&/).map(cell));
+   if(rows.length<2||rows.some(r=>r.length!==align.length||r.some(c=>/\\[a-z]+|[{}]/i.test(c))))return original;
+   function row(r,t){
+     return '<tr>'+r.map((c,i)=>'<'+t+' class="align-'+({l:'left',c:'center',r:'right'}[align[i]])+'">'+esc(c)+'</'+t+'>').join('')+'</tr>';
+   }
+   return '<div class="latex-table-wrap"><table class="latex-array-table"><thead>'+row(rows[0],'th')+'</thead><tbody>'+rows.slice(1).map(r=>row(r,'td')).join('')+'</tbody></table></div>';
+ });
+}
+
+const allowed=new Set('a abbr address article aside b bdi bdo blockquote br caption cite code col colgroup dd del details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img ins kbd li main mark math mfrac mi mn mo mrow msqrt msub msup mtext ol p pre q rp rt ruby s samp small span strong sub summary sup table tbody td tfoot th thead time tr u ul var wbr'.split(' '));
+const attributes=new Set('class title lang dir alt width height colspan rowspan scope start reversed type datetime open'.split(' '));
+function inert(html){
+ const template=document.createElement('template');
+ template.innerHTML=html;
+ return template.content;
+}
+const safeName=s=>s.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/\s+/g,' ').replace(/^[ .]+|[ .]+$/g,'').replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i,'_$1');
+async function article(a,zip,assets,warn,urls,stage,cache){
+ const root=inert(latexMath(latexArray(a.content)));
+ a.content=null;
+ root.querySelectorAll('script,iframe,object,embed,input,meta,link,base,button,svg,style,template,noscript,textarea,xmp,noembed,noframes,plaintext').forEach(e=>e.remove());
+ async function register(path,img){
+   const item=zip.find(path);
+   if(!item){warn(a.title+'：'+path);return}
+   if(!item.hash){
+     log(stage+'\n画像・添付の読込　'+(assets.size+1)+'件目（'+(item.size/MiB).toFixed(2)+' MiB）');
+     const bytes=await zip.get(item);
+     item.hash=await sha256(bytes);
+     item.mime=imageMime(bytes);
+     if(cache&&!assets.has(item.hash)){
+       const parts=[];
+       for(let j=0;j<bytes.length;j+=192*1024){
+         parts.push(new Blob([base64(bytes.subarray(j,j+192*1024))]));
+         if(j&&j%(192*1024*16)===0)await new Promise(resolve=>setTimeout(resolve,0));
+         check();
+       }
+       item.encoded=new Blob(parts);
+     }
+   }
+   if(img&&!item.mime){warn(a.title+'：未対応画像 '+path);return}
+   if(!assets.has(item.hash))assets.set(item.hash,item);
+   a.refs++;
+   return item;
+ }
+ for(const e of [...root.querySelectorAll('*')]){
+   check();
+   const tag=e.localName;
+   if(!allowed.has(tag)||!['http://www.w3.org/1999/xhtml','http://www.w3.org/1998/Math/MathML'].includes(e.namespaceURI)){e.replaceWith(...e.childNodes);continue}
+   const href=e.getAttribute('href')||'',src=e.getAttribute('src')||'',blank=e.getAttribute('target')==='_blank';
+   for(const attr of [...e.attributes]){
+     if(!attributes.has(attr.name))e.removeAttributeNode(attr);
+     else if(attr.name==='class')e.setAttribute('class',attr.value.split(/\s+/).filter(v=>v!=='page'&&v!=='active').join(' '));
+   }
+   if(tag==='a'&&/^(https?:\/\/|mailto:|#)/i.test(href)){
+     e.setAttribute('href',urls.has(href)?'#'+urls.get(href):href);
+     if(blank&&/^https?:/i.test(href)){e.setAttribute('target','_blank');e.setAttribute('rel','noopener noreferrer')}
+   }
+   if(tag==='img'){
+     if(/^(?:\.\/|\/)?assets\//i.test(src)){
+       const item=await register(src,true);
+       if(item){e.setAttribute('data-asset',item.hash);a.thumbnail||='asset:'+item.hash}
+       else{e.setAttribute('src',src);a.thumbnail||=src}
+     }else if(/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src)){e.setAttribute('src',src);a.thumbnail||=src}
+   }
+   if(tag==='p'&&!e.children.length){
+     const path=e.textContent.trim();
+     if(!/^\/assets\/[^/\\\r\n?#]+$/i.test(path)||!/^\/assets\/[^/\\\x00-\x1f]+$/i.test(decode(path))||/\/\.\.?$/.test(decode(path)))continue;
+     const item=await register(path,false);
+     if(!item)continue;
+     const link=document.createElement('a');
+     link.setAttribute('data-attachment',item.hash);
+     link.download=safeName(decode(item.name).split(/[\\/]/).pop())||'attachment.bin';
+     link.textContent='添付ファイルをダウンロード（'+link.download+'）';
+     e.className='attachment-download';e.replaceChildren(link);
+   }
+ }
+ const box=document.createElement('template');
+ box.content.append(root);
+ a.html=box.innerHTML;
+}
+const wp='http://wordpress.org/export/1.2/';
+function child(e,key,ns=null){return [...e.children].find(c=>c.localName===key&&c.namespaceURI===ns)}
+function field(e,key,ns=null){return child(e,key,ns)?.textContent||''}
+async function parse(file,cache=true){
+ const start=performance.now();
+ const zip=await readZip(cache?await snapshot(file):file);
+ const loaded=performance.now();
+ const xmls=[...zip.entries.values()].filter(e=>/\.xml$/i.test(e.name)).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+ if(!xmls.length)throw Error('XMLが見つかりません');
+ const articles=[],warnings=[],assets=new Map(),seen=new Set();
+ let site='',exportDate='',duplicates=0,position=0,warningCount=0;
+ function warn(msg){warningCount++;if(warnings.length<30)warnings.push(msg)}
+ for(const entry of xmls){
+   progress('XMLを読み込んでいます　'+entry.name);
+   const raw=utf8.decode(await zip.get(entry));
+   if(/<!DOCTYPE|<!ENTITY/i.test(raw)){warn('DTDを含むXMLを除外：'+entry.name);continue}
+   const doc=new DOMParser().parseFromString(raw,'application/xml');
+   const channel=child(doc.documentElement,'channel');
+   if(doc.querySelector('parsererror')||!channel){warn('XML解析失敗：'+entry.name);continue}
+   site||=field(channel,'title').trim();
+   const date=field(channel,'pubDate');
+   if(!exportDate&&Number.isFinite(Date.parse(date)))exportDate=date;
+   for(const item of channel.children){
+     if(item.localName!=='item'||item.namespaceURI)continue;
+     const status=field(item,'status',wp);
+     if(field(item,'post_type',wp)!=='post'||!['publish','draft'].includes(status))continue;
+     const title=field(item,'title').trim()||'無題',rawId=field(item,'post_id',wp).trim();
+     const id=/^[+-]?\d{1,100}$/.test(rawId)?BigInt(rawId):0n;
+     const published=field(item,'post_date',wp),modified=field(item,'post_modified',wp);
+     const anchor=id?'post-'+id:'post-index-'+position;
+     position++;
+     const key=id?'id:'+id:JSON.stringify([title,published]);
+     if(seen.has(key)){duplicates++;continue}
+     seen.add(key);
+     articles.push({title,status,published,modified,anchor,url:field(item,'link').trim(),content:field(item,'encoded','http://purl.org/rss/1.0/modules/content/'),refs:0,thumbnail:''});
+   }
+ }
+ if(!articles.length)throw Error('変換できる記事がありません。'+warnings.join('\n'));
+ const urls=new Map(articles.filter(a=>a.url).map(a=>[a.url,a.anchor]));
+ for(let i=0;i<articles.length;i++){
+   check();const stage='記事を変換中　'+(i+1)+' / '+articles.length;progress(stage,i+1,articles.length);
+   if(i%20===0)await new Promise(r=>setTimeout(r,0));
+   await article(articles[i],zip,assets,warn,urls,stage,cache);
+ }
+ const pub=articles.filter(a=>a.status==='publish').sort((a,b)=>b.published.localeCompare(a.published));
+ const draft=articles.filter(a=>a.status==='draft').sort((a,b)=>b.modified.localeCompare(a.modified));
+ const all=[...pub,...draft];
+ site||='noteアーカイブ';
+ const date=s=>/^\d{4}-\d\d-\d\d/.test(s)?`${Number(s.slice(0,4))}年${Number(s.slice(5,7))}月${Number(s.slice(8,10))}日`:s;
+const index=(arr,isDraft)=>arr.length?arr.map(a=>{let title=esc(a.title),anchor=esc(a.anchor),dt=isDraft?(a.modified?'最終更新 '+date(a.modified):''):date(a.published),badge=isDraft?'<span class="draft-badge">下書き</span>':'',thumb=a.thumbnail?`<img class="index-thumbnail" ${a.thumbnail.startsWith("asset:")?`data-asset="${esc(a.thumbnail.slice(6))}"`:`src="${esc(a.thumbnail)}"`} alt="" loading="lazy">`:'';return `<li class="index-item"><a class="index-main-link" href="#${anchor}"><div class="index-text"><div class="index-title-line"><span class="article-link">${title}</span>${badge}</div><div class="index-date">${esc(dt)}</div></div>${thumb}</a></li>`}).join('\n'):'<p class="empty">記事はありません。</p>';
+const pages=all.map((a,i)=>{let previous=i?all[i-1]:null,next=i<all.length-1?all[i+1]:null;let prev=previous?`<a href="#${esc(previous.anchor)}" title="${esc(previous.title)}">← 前の記事<br><span class="nav-article-title">${esc(previous.title)}</span></a>`:'<span class="disabled">← 前の記事</span>';let nxt=next?`<a href="#${esc(next.anchor)}" title="${esc(next.title)}">次の記事 →<br><span class="nav-article-title">${esc(next.title)}</span></a>`:'<span class="disabled">次の記事 →</span>';let meta=[];if(a.status==='publish'){if(a.published)meta.push('公開 '+esc(date(a.published)));if(a.modified&&a.modified!==a.published)meta.push('最終更新 '+esc(date(a.modified)))}else if(a.modified)meta.push('最終更新 '+esc(date(a.modified)));return `<section class="page article-page" data-page="${esc(a.anchor)}"><nav class="article-top-nav"><a href="#index">← 記事一覧</a></nav>${a.status==='draft'?'<div class="draft-notice">下書き</div>':''}<h1 class="article-title">${esc(a.title)}</h1>${meta.length?`<div class="article-meta">${meta.join('<br>')}</div>`:''}<div class="article-body">${a.html}</div><nav class="article-bottom-nav"><div>${prev}</div><div><a href="#index">記事一覧</a></div><div>${nxt}</div></nav></section>`});
+let section=draft.length?`<section class="index-section"><h2>下書き</h2><ul class="article-index">${index(draft,true)}</ul></section>`:'';
+const replacements={site_title:esc(site),published_count:pub.length,draft_count:draft.length,published_index:index(pub,false),draft_index_section:section};
+const head=HEAD.replace(/\$([a-z_]+)/g,(_,k)=>replacements[k]);
+ const name=filename(site,exportDate,file);
+ return {name,zip:cache?null:zip,loadMs:loaded-start,articleMs:performance.now()-loaded,assets,warnings,warningCount,duplicates,pub:pub.length,draft:draft.length,refs:all.reduce((n,a)=>n+a.refs,0),head,pages,tail:TAIL};
+}
+function filename(site,date,file){
+ const dt=new Date(date||file.lastModified);
+ const match=date.match(/\b(\d{1,2})\s+([a-z]{3})\s+(\d{4})\s+(\d\d):(\d\d)(?::(\d\d))?/i);
+ const pad=n=>String(n).padStart(2,'0');
+ let parts=[dt.getFullYear(),dt.getMonth()+1,dt.getDate(),dt.getHours(),dt.getMinutes(),dt.getSeconds()];
+ if(match)parts=[match[3],1+'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(match[2].toLowerCase()),match[1],match[4],match[5],match[6]||0];
+ return (safeName(site)||'noteアーカイブ')+'_'+parts.slice(0,3).map(pad).join('')+'_'+parts.slice(3).map(pad).join('')+'.html';
+}
+
+function base64(bytes){
+ if(bytes.toBase64)return bytes.toBase64();
+ let s='';
+ for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return btoa(s);
+}
+async function output(r,handle){
+ const parts=[],pending=[];
+ let buffered=0;
+ async function flush(){
+   if(pending.length){await stream.write(pending.join(''));pending.length=0;buffered=0}
+ }
+ let stream,size=0;
+ async function write(value){
+   check();
+   if(stream){
+     size+=new TextEncoder().encode(value).length;
+     pending.push(value);buffered+=value.length;
+     if(buffered>=2*MiB)await flush();
+   }else{
+     const blob=new Blob([value]);size+=blob.size;parts.push(blob);
+   }
+ }
+ try{
+   if(handle)stream=await handle.createWritable();
+   await write(r.head);
+   for(const page of r.pages)await write(page);
+   await write('\n</main>\n');
+   let i=0;
+   for(const [hash,entry] of r.assets){
+     progress('画像・添付を保存中　'+(++i)+' / '+r.assets.size,i,r.assets.size);
+      
+     await write('<script type="application/octet-stream" id="asset-'+hash+'" data-mime="'+entry.mime+'">');
+     if(entry.encoded){
+       parts.push(entry.encoded);size+=entry.encoded.size;
+       entry.encoded=null;
+     }else{
+     const b=await r.zip.get(entry);
+     if(await sha256(b)!==hash)throw Error('入力が変化しました');
+     const block=192*1024;
+     for(let j=0;j<b.length;j+=block){
+       await write(base64(b.subarray(j,j+block)));
+       if(!stream&&j%(block*16)===0)await new Promise(done=>setTimeout(done,0));
+     }
+     }
+     await write('<\/script>\n');
+   }
+   await write(r.tail);
+   check();
+   if(stream){await flush();check();$('stop').disabled=true;await stream.close()}
+   return {file:handle?null:new File(parts,r.name,{type:'text/html'}),size};
+ }catch(error){
+   if(stream)await stream.abort().catch(()=>{});
+   throw error;
+ }
+}
+let current=null,url=null;
+function reset(){
+ if(url)URL.revokeObjectURL(url);
+ current=null;url=null;
+ $('save').removeAttribute('href');$('result').hidden=true;$('share').hidden=true;
+}
+$('mode').hidden=typeof window.showSaveFilePicker!=='function';
+$('zip').onchange=()=>{
+ reset();$('convert').disabled=!$('zip').files.length;
+ const f=$('zip').files[0];
+ log(f?(f.size/MiB).toFixed(1)+' MiB'+(f.size>100*MiB?'　大きなZIPです。端末の空き容量をご確認ください。':''):'');
+};
+$('stop').onclick=()=>{stopped=true;log('中止しています…')};
+$('share').onclick=async()=>{
+ if(!current)return;
+ try{await navigator.share({files:[current],title:current.name})}
+ catch(e){if(e.name!=='AbortError')log('共有できませんでした。「HTMLを保存」をお試しください。')}
+};
+$('convert').onclick=async()=>{
+ const file=$('zip').files[0];
+ if(!file)return;
+ reset();stopped=false;
+ for(const id of ['zip','convert','direct'])$(id).disabled=true;
+ $('stop').hidden=false;$('stop').disabled=false;
+ try{
+   const handle=$('direct').checked?await window.showSaveFilePicker({suggestedName:safeName(file.name.replace(/\.zip$/i,''))+'.html',types:[{description:'HTML',accept:{'text/html':['.html']}}]}):null;
+   if(handle&&!/\.html$/i.test(handle.name))throw Error('保存先の拡張子には .html を指定してください');
+   progress('ZIPを確認しています');
+   const r=await parse(file,!handle);
+   const saveStart=performance.now();
+   const out=await output(r,handle);
+   current=out.file;
+   if(current){
+     url=URL.createObjectURL(current);
+     $('save').href=url;$('save').download=current.name;
+     $('filename').textContent=current.name;
+     $('result').hidden=false;
+     try{$('share').hidden=!(navigator.share&&navigator.canShare?.({files:[current]}))}catch{}
+   }
+   log((r.warningCount?'警告付きで':'')+(current?'変換完了。下のボタンから保存してください。':'保存完了　'+handle.name)+
+     '\n公開 '+r.pub+'件　下書き '+r.draft+'件　重複除外 '+r.duplicates+'件'+
+     '\n画像・添付 '+r.refs+'件（実データ '+r.assets.size+'件）　'+(out.size/MiB).toFixed(2)+' MiB'+
+     '\nZIP読込 '+(r.loadMs/1000).toFixed(1)+'秒　記事・画像 '+(r.articleMs/1000).toFixed(1)+'秒　出力 '+((performance.now()-saveStart)/1000).toFixed(1)+'秒'+
+     (r.warningCount?'\n要確認 '+r.warningCount+'件（最大30件表示）\n'+r.warnings.join('\n'):''));
+ }catch(e){log(stopped||e.name==='AbortError'?'中止しました。':'変換できませんでした。\n'+e.message)}
+ finally{
+   $('stop').hidden=true;$('bar').hidden=true;
+   for(const id of ['zip','convert','direct'])$(id).disabled=false;
+ }
+};
+
+</script></body></html>
